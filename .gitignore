@@ -1,0 +1,5 @@
+# Clés WireGuard : jamais dans Git
+keys/
+# Sauvegardes et fichiers temporaires
+*.avant-menage
+*.swp
