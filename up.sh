@@ -71,8 +71,9 @@ ip netns exec "$NS_S" ip addr add "$WG_S_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_S" ip link set wg0 up
 
 # --- 6. Pare-feu du client (kill switch), chargé avant WireGuard : rien ne sort en clair ---
-# Refus par défaut en sortie ; seuls lo, le transport UDP vers le serveur et ce qui entre dans le tunnel (wg0) passent.#ip netns exec "$NS_C" nft -f "$NFT_CLIENT"
+# Refus par défaut en sortie ; seuls lo, le transport UDP vers le serveur et ce qui entre dans le tunnel (wg0) passent.
 ip netns exec "$NS_C" nft -f "$NFT_CLIENT"
+
 # --- 7. WireGuard côté client : joint le serveur, ne route que l'adresse du serveur ---
 ip netns exec "$NS_C" ip link add wg0 type wireguard
 ip netns exec "$NS_C" wg set wg0 \
