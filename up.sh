@@ -17,6 +17,7 @@ WG_S_IP=10.0.0.1
 WG_PREFIX=24
 KEYS=keys
 NFT_SERVER=server.nft         # pare-feu nftables du serveur
+NFT_CLIENT=client.nft         # kill switch nftables du client
 
 if [[ $EUID -ne 0 ]]; then
     echo "Lance ce script avec sudo : sudo $0" >&2
@@ -68,7 +69,12 @@ ip netns exec "$NS_S" wg set wg0 \
     allowed-ips "$WG_C_IP/32"
 ip netns exec "$NS_S" ip addr add "$WG_S_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_S" ip link set wg0 up
-# --- 6. WireGuard côté client : joint le serveur, ne route que l'adresse du serveur ---
+
+# --- 6. Pare-feu du client (kill switch), chargé avant WireGuard : rien ne sort en clair ---
+# Refus par défaut en sortie ; seuls lo, le transport UDP vers le serveur et ce qui entre dans le tunnel (wg0) passent.
+ip netns exec "$NS_C" nft -f "$NFT_CLIENT"
+
+# --- 7. WireGuard côté client : joint le serveur, ne route que l'adresse du serveur ---
 ip netns exec "$NS_C" ip link add wg0 type wireguard
 ip netns exec "$NS_C" wg set wg0 \
     private-key "$KEYS/$NS_C.key" \
@@ -78,7 +84,7 @@ ip netns exec "$NS_C" wg set wg0 \
 ip netns exec "$NS_C" ip addr add "$WG_C_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_C" ip link set wg0 up
 
-# --- 7. Vérification : le tunnel passe, le trafic hors tunnel est bloqué ---
+# --- 8. Vérification : le tunnel passe, le trafic hors tunnel est bloqué ---
 if ip netns exec "$NS_C" ping -c 2 -W 2 "$WG_S_IP" >/dev/null; then
     echo "OK : le tunnel fonctionne ($WG_C_IP -> $WG_S_IP)"
 else
