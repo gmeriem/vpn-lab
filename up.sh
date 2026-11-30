@@ -16,9 +16,10 @@ WG_C_IP=10.0.0.2              # adresses à l'intérieur du tunnel
 WG_S_IP=10.0.0.1
 WG_PREFIX=24
 KEYS=keys
+NFT_SERVER=server.nft         # pare-feu nftables du serveur
 
 if [[ $EUID -ne 0 ]]; then
-    echo "Lance ce script avec sudo : sudo ./up.sh" >&2
+    echo "Lance ce script avec sudo : sudo $0" >&2
     exit 1
 fi
 
@@ -54,7 +55,11 @@ ip netns exec "$NS_S" ip addr add "$NET_S" dev "$VETH_S"
 ip netns exec "$NS_S" ip link set "$VETH_S" up
 ip netns exec "$NS_S" ip link set lo up
 
-# --- 4. WireGuard côté serveur : écoute sur le port, n'accepte que l'adresse du client ---
+# --- 4. Pare-feu du serveur, chargé avant WireGuard (sécurité par défaut) ---
+# Refus par défaut ; seuls lo, les connexions établies, UDP 51820 et ce qui sort du tunnel (wg0) passent.
+ip netns exec "$NS_S" nft -f "$NFT_SERVER"
+
+# --- 5. WireGuard côté serveur : écoute sur le port, n'accepte que l'adresse du client ---
 ip netns exec "$NS_S" ip link add wg0 type wireguard
 ip netns exec "$NS_S" wg set wg0 \
     listen-port "$WG_PORT" \
@@ -63,8 +68,7 @@ ip netns exec "$NS_S" wg set wg0 \
     allowed-ips "$WG_C_IP/32"
 ip netns exec "$NS_S" ip addr add "$WG_S_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_S" ip link set wg0 up
-
-# --- 5. WireGuard côté client : joint le serveur, ne route que l'adresse du serveur ---
+# --- 6. WireGuard côté client : joint le serveur, ne route que l'adresse du serveur ---
 ip netns exec "$NS_C" ip link add wg0 type wireguard
 ip netns exec "$NS_C" wg set wg0 \
     private-key "$KEYS/$NS_C.key" \
@@ -74,10 +78,17 @@ ip netns exec "$NS_C" wg set wg0 \
 ip netns exec "$NS_C" ip addr add "$WG_C_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_C" ip link set wg0 up
 
-# --- 6. Vérification ---
+# --- 7. Vérification : le tunnel passe, le trafic hors tunnel est bloqué ---
 if ip netns exec "$NS_C" ping -c 2 -W 2 "$WG_S_IP" >/dev/null; then
     echo "OK : le tunnel fonctionne ($WG_C_IP -> $WG_S_IP)"
 else
     echo "ÉCHEC : le ping dans le tunnel ne passe pas" >&2
+    exit 1
+fi
+
+if ! ip netns exec "$NS_C" ping -c 1 -W 1 "$SERVER_IP" >/dev/null; then
+    echo "OK : le ping hors tunnel ne passe pas"
+else
+    echo "ÉCHEC : le pare-feu laisse passer l'ICMP hors du tunnel" >&2
     exit 1
 fi
