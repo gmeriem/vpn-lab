@@ -71,9 +71,8 @@ ip netns exec "$NS_S" ip addr add "$WG_S_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_S" ip link set wg0 up
 
 # --- 6. Pare-feu du client (kill switch), chargé avant WireGuard : rien ne sort en clair ---
-# Refus par défaut en sortie ; seuls lo, le transport UDP vers le serveur et ce qui entre dans le tunnel (wg0) passent.
+# Refus par défaut en sortie ; seuls lo, le transport UDP vers le serveur et ce qui entre dans le tunnel (wg0) passent.#ip netns exec "$NS_C" nft -f "$NFT_CLIENT"
 ip netns exec "$NS_C" nft -f "$NFT_CLIENT"
-
 # --- 7. WireGuard côté client : joint le serveur, ne route que l'adresse du serveur ---
 ip netns exec "$NS_C" ip link add wg0 type wireguard
 ip netns exec "$NS_C" wg set wg0 \
@@ -84,7 +83,9 @@ ip netns exec "$NS_C" wg set wg0 \
 ip netns exec "$NS_C" ip addr add "$WG_C_IP/$WG_PREFIX" dev wg0
 ip netns exec "$NS_C" ip link set wg0 up
 
-# --- 8. Vérification : le tunnel passe, le trafic hors tunnel est bloqué ---
+# --- 8. Vérification rapide (santé) : le tunnel passe, le kill switch est chargé ---
+# Le comportement (aucune fuite quand le tunnel tombe) est prouvé par test-killswitch.sh,
+# qu'on n'appelle pas d'ici : il relance up.sh → récursion infinie.
 if ip netns exec "$NS_C" ping -c 2 -W 2 "$WG_S_IP" >/dev/null; then
     echo "OK : le tunnel fonctionne ($WG_C_IP -> $WG_S_IP)"
 else
@@ -92,9 +93,15 @@ else
     exit 1
 fi
 
-if ! ip netns exec "$NS_C" ping -c 1 -W 1 "$SERVER_IP" >/dev/null; then
-    echo "OK : le ping hors tunnel ne passe pas"
+# Présence des règles (pas leur comportement). Dans un if, set -e ne s'applique pas ;
+# pipefail : échec si nft OU grep échoue (chaîne absente → branche ÉCHEC).
+# grep sans -q (sortie jetée) : -q s'arrête au premier résultat et peut couper nft en plein envoi
+# (SIGPIPE), ce que pipefail prendrait pour un échec.
+if ip netns exec "$NS_C" nft list chain inet filtre output 2>/dev/null | grep "policy drop" >/dev/null; then
+    echo "OK : kill switch chargé (policy drop en sortie)"
 else
-    echo "ÉCHEC : le pare-feu laisse passer l'ICMP hors du tunnel" >&2
+    echo "ÉCHEC : kill switch absent dans le namespace $NS_C" >&2
     exit 1
 fi
+
+echo "Pour prouver l'absence de fuite : sudo ./test-killswitch.sh"
