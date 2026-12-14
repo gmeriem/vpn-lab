@@ -1,0 +1,14 @@
+# Généré par Ansible depuis templates/{{ item }}.nft.j2 : ne pas modifier à la main.
+# Pare-feu du client VPN (chargé dans le namespace « client » par up.sh).
+# Kill switch : refus par défaut en sortie ; rien ne quitte le client hors du tunnel WireGuard.
+flush ruleset                       # idempotence : on repart de zéro (transaction atomique)
+
+table inet filtre {                 # « inet » = IPv4 et IPv6 dans la même table
+    chain output {
+        type filter hook output priority 0; policy drop;
+
+        oif "lo" accept                         # la machine se parle à elle-même
+        ip daddr {{ wg_server_ip }} udp dport {{ wg_port }} accept   # capsules WireGuard chiffrées vers le serveur
+        oifname "wg0" accept                    # trafic en clair qui entre dans le tunnel (chiffré ensuite)
+    }                                           # (oifname : wg0 n'existe pas encore au chargement)
+}

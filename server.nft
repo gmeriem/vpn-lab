@@ -1,3 +1,4 @@
+# Généré par Ansible depuis templates/server.nft.j2 : ne pas modifier à la main.
 # Pare-feu du serveur VPN (chargé dans le namespace « server » par up.sh).
 # Refus par défaut en entrée ; on n'ouvre que ce dont WireGuard a besoin.
 flush ruleset                       # idempotence : on repart de zéro (transaction atomique)

@@ -1,3 +1,4 @@
+# Généré par Ansible depuis templates/client.nft.j2 : ne pas modifier à la main.
 # Pare-feu du client VPN (chargé dans le namespace « client » par up.sh).
 # Kill switch : refus par défaut en sortie ; rien ne quitte le client hors du tunnel WireGuard.
 flush ruleset                       # idempotence : on repart de zéro (transaction atomique)
