@@ -11,61 +11,7 @@
     wg_port: 51820
     wg_server_ip: 192.168.100.1
 
-  tasks:
-    - name: Lab packages are installed
-      ansible.builtin.apt:
-        name:
-          - nftables
-          - tcpdump
-          - wireguard-tools
-        state: present
-
-    - name: Keys directory exists and only its owner can access it
-      ansible.builtin.file:
-        path: "{{ keys_dir }}"
-        state: directory
-        owner: "{{ lab_user }}"
-        mode: "0700"
-
-    - name: WireGuard key pairs exist
-      ansible.builtin.shell:
-        cmd: |
-          umask 077
-          wg genkey > {{ item }}.key
-          wg pubkey < {{ item }}.key > {{ item }}.pub
-        chdir: "{{ keys_dir }}"
-        creates: "{{ keys_dir }}/{{ item }}.key"
-      become_user: "{{ lab_user }}"
-      loop: "{{ wg_peers }}"
-
-    - name: Private keys are only readable by their owner
-      ansible.builtin.file:
-        path: "{{ keys_dir }}/{{ item }}.key"
-        owner: "{{ lab_user }}"
-        mode: "0600"
-        state: file
-      loop: "{{ wg_peers }}"
-
-    - name: Existing network namespaces are listed
-      ansible.builtin.command:
-        cmd: ip netns list
-      register: netns_list
-      changed_when: false
-
-    - name: Server and client firewall rules file are generated from template
-      ansible.builtin.template:
-        src: "{{ item }}.nft.j2"
-        dest: "{{ playbook_dir }}/../{{ item }}.nft"
-        owner: "{{ lab_user }}"
-        mode: "0644"
-        validate: nft -c -f %s
-      loop: "{{ wg_peers }}"
-      notify: Firewall rules are reloaded in namespaces
-
-  handlers:
-    - name: Firewall rules are reloaded in namespaces
-      ansible.builtin.command:
-        cmd: ip netns exec {{ item }} nft -f {{ item }}.nft
-        chdir: "{{ playbook_dir }}/../"
-      loop: "{{ wg_peers }}"
-      when: item in netns_list.stdout
+  roles:
+    - common
+    - wireguard
+    - nftables

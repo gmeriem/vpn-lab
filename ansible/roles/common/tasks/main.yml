@@ -1,0 +1,8 @@
+---
+- name: Lab packages are installed
+  ansible.builtin.apt:
+    name:
+      - nftables
+      - tcpdump
+      - wireguard-tools
+    state: present

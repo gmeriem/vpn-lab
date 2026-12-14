@@ -1,0 +1,26 @@
+---
+- name: Keys directory exists and only its owner can access it
+  ansible.builtin.file:
+    path: "{{ keys_dir }}"
+    state: directory
+    owner: "{{ lab_user }}"
+    mode: "0700"
+
+- name: WireGuard key pairs exist
+  ansible.builtin.shell:
+    cmd: |
+      umask 077
+      wg genkey > {{ item }}.key
+      wg pubkey < {{ item }}.key > {{ item }}.pub
+    chdir: "{{ keys_dir }}"
+    creates: "{{ keys_dir }}/{{ item }}.key"
+  become_user: "{{ lab_user }}"
+  loop: "{{ wg_peers }}"
+
+- name: Private keys are only readable by their owner
+  ansible.builtin.file:
+    path: "{{ keys_dir }}/{{ item }}.key"
+    owner: "{{ lab_user }}"
+    mode: "0600"
+    state: file
+  loop: "{{ wg_peers }}"

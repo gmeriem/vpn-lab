@@ -1,0 +1,7 @@
+---
+- name: Firewall rules are reloaded in namespaces
+  ansible.builtin.command:
+    cmd: ip netns exec {{ item }} nft -f {{ item }}.nft
+    chdir: "{{ playbook_dir }}/../"
+  loop: "{{ wg_peers }}"
+  when: item in netns_list.stdout

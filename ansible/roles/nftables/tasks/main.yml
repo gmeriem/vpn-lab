@@ -1,0 +1,17 @@
+---
+- name: Existing network namespaces are listed
+  ansible.builtin.command:
+    cmd: ip netns list
+  register: netns_list
+  changed_when: false
+  check_mode: false
+
+- name: Server and client firewall rules file are generated from template
+  ansible.builtin.template:
+    src: "{{ item }}.nft.j2"
+    dest: "{{ playbook_dir }}/../{{ item }}.nft"
+    owner: "{{ lab_user }}"
+    mode: "0644"
+    validate: nft -c -f %s
+  loop: "{{ wg_peers }}"
+  notify: Firewall rules are reloaded in namespaces
