@@ -32,10 +32,12 @@ reaches the server through an encrypted **WireGuard** tunnel; **nftables** prote
 | Idempotent scripts | `up.sh` can be run again and again: it rebuilds the namespaces from scratch and keeps the keys |
 | Health check | `up.sh` ends by pinging through the tunnel and checking that the kill switch is loaded |
 | Leak regression test | `test-killswitch.sh` simulates a tunnel failure and uses an independent witness (`tcpdump` on the server side) |
+| Configuration as code | An idempotent **Ansible** playbook (roles `common`, `wireguard`, `nftables`) installs packages, creates the keys and generates the nftables rules from Jinja2 templates |
 
 ## Requirements
 
 Linux with `iproute2`, `wireguard-tools`, `nftables`, `tcpdump`, and root access (`sudo`).
+For the automation part: `ansible` (core) and `yamllint`.
 
 ## Usage
 
@@ -53,6 +55,36 @@ sudo ip netns exec server tcpdump -n -i veth-s                   # only encrypte
 sudo ip netns exec client nft list ruleset                       # the kill switch
 ```
 
+## Automation with Ansible
+
+The `ansible/` folder describes the lab's configuration as code. The playbook runs on `localhost` and is split into roles:
+
+```
+ansible/
+  site.yml                      # variables (port, server IP, peers) + roles
+  roles/
+    common/                     # packages: nftables, tcpdump, wireguard-tools
+    wireguard/                  # keys/ in 0700, one key pair per peer, private keys in 0600
+    nftables/                   # server.nft and client.nft from templates + reload handler
+```
+
+```bash
+cd ansible
+yamllint .                                   # lint all YAML files
+ansible-playbook site.yml -K --check --diff  # dry run: show what would change (drift detection)
+ansible-playbook site.yml -K                 # apply
+```
+
+| Feature | How |
+|---|---|
+| Idempotence | A second run reports `changed=0`. Key pairs are generated only if missing (`creates:`) |
+| Single source of truth | `server.nft` and `client.nft` are **generated** from `roles/nftables/templates/*.j2`: the port and server IP are defined once in `site.yml`. Edit the templates, not the generated files |
+| Safe deployment | `validate: nft -c -f %s` checks the rendered rules before writing them: a broken firewall is never written |
+| Reload only on change | A handler reloads the rules inside the namespaces only when a template changed, and only if the namespace exists, so a stopped lab does not fail the run |
+| Drift detection | `--check --diff` shows any manual change, e.g. a private key left in `0644`; the next run restores `0600` |
+
+`up.sh` still builds the namespaces, the veth pair and the tunnel, and loads the generated `.nft` files.
+
 ## How the leak test works
 
 1. Give the client a default route through the "internet" side and bring `wg0` down: this is a realistic tunnel failure.
@@ -66,11 +98,12 @@ A test that cannot fail proves nothing.
 
 ## Security notes
 
-- Private keys live in `keys/`, created with restrictive permissions, and `keys/` is in `.gitignore`.
+- Private keys live in `keys/` (directory `0700`, private keys `0600`, enforced by Ansible); `keys/` is in `.gitignore`.
 - The lab runs only inside local network namespaces; it is a learning lab, not a production deployment.
 
 ## Next steps
 
-- Deploy the lab with **Ansible** (templates for peer configs, handlers to reload nftables, idempotent runs).
+- Move the rest of `up.sh` into Ansible (namespaces, WireGuard interface configuration from templates).
+- CI with GitHub Actions: `yamllint`, `ansible-playbook --syntax-check`, then the kill switch test.
 - **NAT/FORWARD**: route the client to a third "internet" namespace through the server (full tunnel, masquerade).
 - Monitoring of tunnel health (handshake age, bytes) with Prometheus-compatible metrics and an alert.
