@@ -1,0 +1,8 @@
+---
+- name: VPN lab systemd unit is generated from template
+  ansible.builtin.template:
+    src: "vpn-lab.service.j2"
+    dest: "/etc/systemd/system/vpn-lab.service"
+    owner: root
+    mode: "0644"
+  notify: Systemd configuration is reloaded

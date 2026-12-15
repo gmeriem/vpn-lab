@@ -6,10 +6,10 @@
   changed_when: false
   check_mode: false
 
-- name: Server and client firewall rules file are generated from template
+- name: Firewall rules files are generated from templates
   ansible.builtin.template:
     src: "{{ item }}.nft.j2"
-    dest: "{{ playbook_dir }}/../{{ item }}.nft"
+    dest: "{{ lab_dir }}/{{ item }}.nft"
     owner: "{{ lab_user }}"
     mode: "0644"
     validate: nft -c -f %s

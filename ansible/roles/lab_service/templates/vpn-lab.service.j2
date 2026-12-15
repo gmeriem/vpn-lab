@@ -1,0 +1,12 @@
+# Managed by Ansible
+[Unit]
+Description=WireGuard VPN lab (namespaces, tunnel, firewall)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart={{ lab_dir }}/up.sh
+ExecStop={{ lab_dir }}/down.sh
+
+[Install]
+WantedBy=multi-user.target

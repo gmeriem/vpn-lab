@@ -3,7 +3,8 @@
   hosts: lab
   become: true
   vars:
-    keys_dir: "{{ playbook_dir }}/../keys"
+    lab_dir: "{{ playbook_dir | dirname }}"
+    keys_dir: "{{ lab_dir }}/keys"
     lab_user: "{{ lookup('env', 'USER') }}"
     wg_peers:
       - client
@@ -15,3 +16,4 @@
     - common
     - wireguard
     - nftables
+    - lab_service
