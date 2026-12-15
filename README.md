@@ -66,6 +66,7 @@ ansible/
     common/                     # packages: nftables, tcpdump, wireguard-tools
     wireguard/                  # keys/ in 0700, one key pair per peer, private keys in 0600
     nftables/                   # server.nft and client.nft from templates + reload handler
+    lab_service/                # systemd unit vpn-lab.service from a template + daemon-reload handler
 ```
 
 ```bash
@@ -84,6 +85,19 @@ ansible-playbook site.yml -K                 # apply
 | Drift detection | `--check --diff` shows any manual change, e.g. a private key left in `0644`; the next run restores `0600` |
 
 `up.sh` still builds the namespaces, the veth pair and the tunnel, and loads the generated `.nft` files.
+
+### Running the lab as a systemd service
+
+The `lab_service` role installs `/etc/systemd/system/vpn-lab.service`, a `oneshot` unit with `RemainAfterExit=yes`:
+`ExecStart` runs `up.sh`, `ExecStop` runs `down.sh`, and the service stays `active (exited)` while the lab is up.
+The unit is not enabled, so the lab does not start at boot.
+
+```bash
+sudo systemctl start vpn-lab              # build the lab
+systemctl status vpn-lab                  # active (exited)
+journalctl -u vpn-lab                     # output of up.sh / down.sh (health check included)
+sudo systemctl stop vpn-lab               # tear it down
+```
 
 ## How the leak test works
 
